@@ -1,0 +1,44 @@
+# Prueft bei jedem PR (auch Renovate), ob sich die Abhaengigkeiten installieren
+# und das Modul importieren und starten laesst. Grundlage fuer Automerge.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: install/requirements.txt
+      - run: pip install -r install/requirements.txt
+      - run: python -m compileall -q .
+      - name: Modul starten (Testmodus, ohne Kamera)
+        run: |
+          python - <<'PY'
+          from Beamer import Beamer
+          b = Beamer()
+          c = b.app.test_client()
+          for path in ("/", "/api-doc"):
+              r = c.get(path)
+              print(path, r.status_code)
+              assert r.status_code == 200, path
+          PY
